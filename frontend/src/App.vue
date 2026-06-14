@@ -56,6 +56,9 @@
           <p>赤纬: {{ store.selectedStar.dec.toFixed(2) }}°</p>
           <p>视星等: {{ store.selectedStar.mag }}</p>
           <p>光谱型: {{ store.selectedStar.spectral }}</p>
+          <p v-if="store.highlightedConstellation" class="text-amber-300 mt-2 pt-2 border-t border-gray-700">
+            所属星座: {{ store.highlightedConstellation.nameCn }} ({{ store.highlightedConstellation.name }})
+          </p>
         </div>
       </div>
 

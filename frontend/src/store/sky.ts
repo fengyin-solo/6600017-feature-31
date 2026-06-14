@@ -1,7 +1,7 @@
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { defineStore } from 'pinia'
 import { STARS, CONSTELLATIONS } from '../data/stars'
-import type { Star } from '../types'
+import type { Star, Constellation } from '../types'
 
 export const useSkyStore = defineStore('sky', () => {
   const viewDate = ref(new Date())
@@ -14,6 +14,13 @@ export const useSkyStore = defineStore('sky', () => {
   const selectedStar = ref<Star | null>(null)
   const searchQuery = ref('')
   const latitude = ref(39.9) // Beijing default
+
+  const highlightedConstellation = ref<Constellation | null>(null)
+  const targetPanX = ref(0)
+  const targetPanY = ref(0)
+  const isCentering = ref(false)
+  const needsCentering = ref(false)
+  const lastCenteredStarName = ref<string | null>(null)
 
   const localSiderealTime = computed(() => {
     const d = viewDate.value
@@ -69,10 +76,69 @@ export const useSkyStore = defineStore('sky', () => {
     selectedStar.value = closest
   }
 
+  function findConstellationOfStar(star: Star | null): Constellation | null {
+    if (!star) return null
+    const starIdx = STARS.findIndex(s => s.name === star.name)
+    if (starIdx === -1) return null
+    for (const c of CONSTELLATIONS) {
+      if (c.stars.includes(starIdx)) return c
+    }
+    return null
+  }
+
+  function computeCenterPan(star: Star, cx: number, cy: number, scale: number): [number, number] {
+    const [sx, sy] = projectStar(star.ra, star.dec, cx, cy, scale)
+    const dx = cx - sx
+    const dy = cy - sy
+    return [panX.value + dx, panY.value + dy]
+  }
+
+  function startCentering(star: Star, cx: number, cy: number, scale: number) {
+    const [tx, ty] = computeCenterPan(star, cx, cy, scale)
+    targetPanX.value = tx
+    targetPanY.value = ty
+    isCentering.value = true
+    needsCentering.value = false
+    lastCenteredStarName.value = star.name
+  }
+
+  function updatePanAnimation() {
+    if (!isCentering.value) return
+    const lerp = 0.12
+    panX.value += (targetPanX.value - panX.value) * lerp
+    panY.value += (targetPanY.value - panY.value) * lerp
+    if (Math.abs(targetPanX.value - panX.value) < 0.5 && Math.abs(targetPanY.value - panY.value) < 0.5) {
+      panX.value = targetPanX.value
+      panY.value = targetPanY.value
+      isCentering.value = false
+    }
+  }
+
+  function isStarHighlighted(starIdx: number): boolean {
+    if (!highlightedConstellation.value) return false
+    return highlightedConstellation.value.stars.includes(starIdx)
+  }
+
+  function isLineHighlighted(line: [number, number]): boolean {
+    if (!highlightedConstellation.value) return false
+    const [i, j] = line
+    return highlightedConstellation.value.stars.includes(i) && highlightedConstellation.value.stars.includes(j)
+  }
+
+  watch(selectedStar, (star) => {
+    highlightedConstellation.value = findConstellationOfStar(star)
+    if (star && star.name !== lastCenteredStarName.value) {
+      needsCentering.value = true
+    }
+  })
+
   return {
     viewDate, zoom, panX, panY, showLabels, showConstLines, showGrid,
     selectedStar, searchQuery, latitude, localSiderealTime, filteredStars,
+    highlightedConstellation, isCentering, needsCentering,
     projectStar, starRadius, spectralColor, selectStar,
+    findConstellationOfStar, startCentering, updatePanAnimation,
+    isStarHighlighted, isLineHighlighted,
     STARS, CONSTELLATIONS
   }
 })
